@@ -1,14 +1,15 @@
 // ActionRow.qml — two rows of quick actions.
-//   row 1: screenshot (slide-down options), record, notes (slide-down entry), wallpapers
+//   row 1: screenshot (slide-down options), record, notes (slide-down entry), wallpapers (slide-down thumbnails)
 //   row 2: apps, files, terminal, updates
 import Quickshell
+import Quickshell.Io
 import QtQuick
 
 Item {
   id: root
 
   readonly property int rowH: 66
-  property string open: ""        // "", "shot" or "notes"
+  property string open: ""        // "", "shot", "notes" or "walls"
   property string shown: ""       // kept while the panel slides away
   onOpenChanged: if (open !== "") shown = open
 
@@ -112,7 +113,8 @@ Item {
       Btn {
         icon: "󰋩"
         label: "Walls"
-        onClicked: root.openPopup("wallpaper")
+        on: root.open === "walls"
+        onClicked: root.open = (root.open === "walls" ? "" : "walls")
       }
     }
 
@@ -139,7 +141,7 @@ Item {
           x: 12; y: 12
           width: parent.width - 24
           height: item ? item.implicitHeight : 0
-          sourceComponent: root.shown === "notes" ? notesC : shotC
+          sourceComponent: root.shown === "notes" ? notesC : (root.shown === "walls" ? wallsC : shotC)
         }
       }
     }
@@ -379,6 +381,117 @@ Item {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: { root.addNote(ed.text); ed.text = "" }
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- wallpapers: scan the folder while the panel is open ----------
+  property var walls: []
+
+  function applyWall(path) {
+    // same hand-off as the full picker: setwall.sh recolours everything
+    Quickshell.execDetached(["sh", "-c",
+      'export PATH="$PATH:$HOME/.cargo/bin"; export HYPRLAND_INSTANCE_SIGNATURE="$1"; ' +
+      '"$HOME/.config/scripts/setwall.sh" "$2"',
+      "sh", Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ?? "", path])
+  }
+
+  Process {
+    id: wallScan
+    command: ["sh", "-c",
+      'find "$HOME/Pictures/Wallpapers" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \\) | sort']
+    running: root.open === "walls"
+    stdout: StdioCollector {
+      onStreamFinished: root.walls = text.split("\n").filter(p => p !== "")
+                          .map(p => ({ path: p, name: p.split("/").pop() }))
+    }
+  }
+
+  Component {
+    id: wallsC
+    Column {
+      spacing: 8
+
+      Text {
+        visible: root.walls.length === 0
+        text: "No wallpapers found in ~/Pictures/Wallpapers"
+        color: Colors.subtext
+        font.family: Theme.font
+        font.pixelSize: 12
+      }
+
+      GridView {
+        id: grid
+        visible: root.walls.length > 0
+        width: parent.width
+        height: 204                       // three rows; scroll for the rest
+        cellWidth: Math.floor(width / 3)
+        cellHeight: 68
+        clip: true
+        model: root.walls
+        boundsBehavior: Flickable.StopAtBounds
+        cacheBuffer: 200
+
+        delegate: Item {
+          id: w
+          required property var modelData
+          width: grid.cellWidth
+          height: grid.cellHeight
+
+          Rectangle {
+            anchors.fill: parent
+            anchors.margins: 3
+            radius: 8
+            color: Colors.card
+
+            RoundedImage {
+              anchors.fill: parent
+              radius: 8
+              decodeWidth: 240
+              source: "file://" + w.modelData.path
+            }
+            Rectangle {
+              anchors.fill: parent
+              radius: 8
+              color: "transparent"
+              border.width: wm.containsMouse ? 2 : 0
+              border.color: Colors.accent
+            }
+            MouseArea {
+              id: wm
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.applyWall(w.modelData.path)
+            }
+          }
+        }
+      }
+
+      Item {
+        width: parent.width
+        height: 18
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Click a wallpaper to apply it"
+          color: Colors.subtext
+          font.family: Theme.font
+          font.pixelSize: 10
+        }
+        Text {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Full picker ›"
+          color: Colors.accent
+          font.family: Theme.font
+          font.pixelSize: 11
+          MouseArea {
+            anchors.fill: parent
+            anchors.margins: -4
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { root.open = ""; root.openPopup("wallpaper") }
           }
         }
       }

@@ -1,5 +1,6 @@
 // ActionRow.qml — two rows of quick actions.
 //   row 1: screenshot (slide-down options), record, notes (slide-down entry), wallpapers (slide-down thumbnails)
+//   row 2 apps also slides down a searchable app list
 //   row 2: apps, files, terminal, updates
 import Quickshell
 import Quickshell.Io
@@ -9,9 +10,12 @@ Item {
   id: root
 
   readonly property int rowH: 66
-  property string open: ""        // "", "shot", "notes" or "walls"
+  property string open: ""        // "", "shot", "notes", "walls" or "apps"
   property string shown: ""       // kept while the panel slides away
-  onOpenChanged: if (open !== "") shown = open
+  onOpenChanged: {
+    if (open !== "") shown = open
+    if (open !== "apps") appQuery = ""
+  }
 
   height: col.height
 
@@ -141,7 +145,9 @@ Item {
           x: 12; y: 12
           width: parent.width - 24
           height: item ? item.implicitHeight : 0
-          sourceComponent: root.shown === "notes" ? notesC : (root.shown === "walls" ? wallsC : shotC)
+          sourceComponent: root.shown === "notes" ? notesC
+                       : root.shown === "walls" ? wallsC
+                       : root.shown === "apps" ? appsC : shotC
         }
       }
     }
@@ -152,7 +158,8 @@ Item {
       Btn {
         icon: "󰀻"
         label: "Apps"
-        onClicked: root.openPopup("launcher")
+        on: root.open === "apps"
+        onClicked: root.open = (root.open === "apps" ? "" : "apps")
       }
       Btn {
         icon: "󰉋"
@@ -492,6 +499,186 @@ Item {
             anchors.margins: -4
             cursorShape: Qt.PointingHandCursor
             onClicked: { root.open = ""; root.openPopup("wallpaper") }
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- apps: searchable list, same filtering as the full launcher ----------
+  property string appQuery: ""
+  property var hiddenApps: []        // read from the file the full launcher writes
+
+  Process {
+    id: hiddenRead
+    command: ["sh", "-c", 'cat "$HOME/.cache/quickshell_hidden_apps.json" 2>/dev/null || echo "[]"']
+    running: root.open === "apps"
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          const p = JSON.parse(text.trim())
+          root.hiddenApps = Array.isArray(p) ? p : []
+        } catch (e) { root.hiddenApps = [] }
+      }
+    }
+  }
+
+  property var appList: {
+    const q = root.appQuery
+    const hidden = root.hiddenApps.map(h => h.toLowerCase())
+    const src = DesktopEntries.applications.values
+    const out = []
+    for (let i = 0; i < src.length; i++) {
+      const e = src[i]
+      if (e.noDisplay) continue
+      const name = (e.name ?? "").toLowerCase()
+      const file = (e.id ?? e.desktopFilePath ?? "").toLowerCase()
+      let isHidden = false
+      for (let h = 0; h < hidden.length; h++) {
+        if (file.includes(hidden[h]) || name === hidden[h]) { isHidden = true; break }
+      }
+      if (isHidden) continue
+      const generic = (e.genericName ?? "").toLowerCase()
+      if (q === "" || name.includes(q) || generic.includes(q)) out.push(e)
+    }
+    out.sort((a, b) => {
+      const as = q !== "" && a.name.toLowerCase().startsWith(q)
+      const bs = q !== "" && b.name.toLowerCase().startsWith(q)
+      if (as !== bs) return as ? -1 : 1
+      return a.name.localeCompare(b.name)
+    })
+    return out
+  }
+
+  function runApp(entry) {
+    closeDrawer()
+    open = ""
+    entry.execute()
+  }
+
+  Component {
+    id: appsC
+    Column {
+      spacing: 8
+
+      Connections {
+        target: root
+        function onOpenChanged() { if (root.open === "apps") search.forceActiveFocus() }
+      }
+
+      Rectangle {
+        width: parent.width
+        height: 32
+        radius: 16
+        color: Theme.glass
+        border.width: 1
+        border.color: search.activeFocus ? Colors.accent : Theme.edgeSoft
+
+        TextInput {
+          id: search
+          anchors.fill: parent
+          anchors.leftMargin: 14
+          anchors.rightMargin: 14
+          verticalAlignment: TextInput.AlignVCenter
+          color: Colors.text
+          font.family: Theme.font
+          font.pixelSize: 13
+          clip: true
+          Component.onCompleted: forceActiveFocus()
+          onTextChanged: root.appQuery = text.trim().toLowerCase()
+          Keys.onEscapePressed: root.open = ""
+          Keys.onReturnPressed: if (root.appList.length > 0) root.runApp(root.appList[0])
+          Keys.onEnterPressed: if (root.appList.length > 0) root.runApp(root.appList[0])
+          Text {
+            visible: search.text === ""
+            text: "Search apps…"
+            color: Colors.subtext
+            font: search.font
+            anchors.verticalCenter: parent.verticalCenter
+          }
+        }
+      }
+
+      ListView {
+        id: lv
+        width: parent.width
+        height: 204                      // about five rows; scroll for the rest
+        clip: true
+        spacing: 2
+        model: root.appList
+        boundsBehavior: Flickable.StopAtBounds
+
+        delegate: Rectangle {
+          id: a
+          required property var modelData
+          width: lv.width
+          height: 38
+          radius: 8
+          color: am.containsMouse ? Theme.tileHover : "transparent"
+
+          Row {
+            x: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+            Image {
+              width: 24; height: 24
+              sourceSize.width: 48
+              sourceSize.height: 48
+              fillMode: Image.PreserveAspectFit
+              asynchronous: true
+              source: Quickshell.iconPath(a.modelData.icon, "application-x-executable")
+            }
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              width: a.width - 60
+              text: a.modelData.name
+              color: Colors.text
+              font.family: Theme.font
+              font.pixelSize: 13
+              elide: Text.ElideRight
+            }
+          }
+          MouseArea {
+            id: am
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.runApp(a.modelData)
+          }
+        }
+
+        Text {
+          anchors.centerIn: parent
+          visible: root.appList.length === 0
+          text: "No matches"
+          color: Colors.subtext
+          font.family: Theme.font
+          font.pixelSize: 12
+        }
+      }
+
+      Item {
+        width: parent.width
+        height: 18
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Enter launches the first result"
+          color: Colors.subtext
+          font.family: Theme.font
+          font.pixelSize: 10
+        }
+        Text {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Full launcher ›"
+          color: Colors.accent
+          font.family: Theme.font
+          font.pixelSize: 11
+          MouseArea {
+            anchors.fill: parent
+            anchors.margins: -4
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { root.open = ""; root.openPopup("launcher") }
           }
         }
       }

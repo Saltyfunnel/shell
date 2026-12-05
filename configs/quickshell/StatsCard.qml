@@ -1,10 +1,14 @@
 // StatsCard.qml — four rings (CPU, memory, disk and battery / GPU / temperature) and a CPU history line.
+// Tap the Disk ring to slide open the list of drives.
 import QtQuick
 
 Card {
   id: root
 
-  height: 168
+  property bool storageOpen: false
+  signal closeDrawer()
+
+  height: 168 + (wrap.height > 0.5 ? 10 + wrap.height : 0)
 
   readonly property bool hasGpu: SystemStats.gpuLoad >= 0
 
@@ -32,7 +36,7 @@ Card {
       height: rings.height
       fraction: SystemStats.diskTotalGb > 0 ? SystemStats.diskUsedGb / SystemStats.diskTotalGb : 0
       valueText: SystemStats.diskTotalGb > 0 ? Math.round(100 * SystemStats.diskUsedGb / SystemStats.diskTotalGb) + "%" : "–"
-      label: "Disk"
+      label: root.storageOpen ? "Disk ▴" : "Disk ▾"
     }
     // laptop: battery. desktop: GPU load, or CPU temperature if there is no GPU reading
     Ring {
@@ -48,6 +52,14 @@ Card {
     }
   }
 
+  MouseArea {
+    x: rings.width / 2
+    width: rings.width / 4
+    height: rings.height
+    cursorShape: Qt.PointingHandCursor
+    onClicked: root.storageOpen = !root.storageOpen
+  }
+
   Sparkline {
     id: spark
     anchors.top: rings.bottom
@@ -59,6 +71,7 @@ Card {
   }
 
   Row {
+    id: info
     anchors.top: spark.bottom
     anchors.topMargin: 6
     width: parent.width
@@ -83,6 +96,26 @@ Card {
       color: Colors.subtext
       font.family: Theme.font
       font.pixelSize: 10
+    }
+  }
+
+  // drive list, slides open under the stats
+  Item {
+    id: wrap
+    anchors.top: info.bottom
+    anchors.topMargin: 10
+    width: parent.width
+    height: root.storageOpen ? drives.height : 0
+    clip: true
+    visible: height > 0.5
+    Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+    StorageCard {
+      id: drives
+      width: parent.width
+      embedded: true
+      active: root.storageOpen
+      onCloseDrawer: root.closeDrawer()
     }
   }
 }

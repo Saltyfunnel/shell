@@ -1,7 +1,6 @@
-// ActionRow.qml — two rows of quick actions.
-//   row 1: screenshot (slide-down options), record, notes (slide-down entry), wallpapers (slide-down thumbnails)
-//   row 2 apps also slides down a searchable app list
-//   row 2: apps, files, terminal, updates
+// ActionRow.qml — one slim dock of round icon buttons (captions on hover).
+//   launch: apps, wallpapers | capture: screenshot, record, notes, clipboard | tools: files, terminal, updates
+//   screenshot, notes, wallpapers, clipboard and apps slide a panel down under the dock.
 import Quickshell
 import Quickshell.Io
 import QtQuick
@@ -10,7 +9,7 @@ Item {
   id: root
 
   readonly property int rowH: 66
-  property string open: ""        // "", "shot", "notes", "walls" or "apps"
+  property string open: ""        // "", "shot", "notes", "walls", "apps" or "clip"
   property string shown: ""       // kept while the panel slides away
   onOpenChanged: {
     if (open !== "") shown = open
@@ -22,51 +21,43 @@ Item {
   signal closeDrawer()
   signal openPopup(string name)
 
+  // round icon-only button; the caption shows on hover
   component Btn: Rectangle {
     id: b
     property string icon: ""
     property string label: ""
     property bool hot: false          // recording
     property bool on: false           // its panel is open
+    property bool pinned: false       // keep the caption visible (recording timer)
     property int badge: 0
     signal clicked()
 
-    width: (root.width - 3 * 8) / 4
-    height: root.rowH
-    radius: Theme.radiusMd
-    color: hot ? Theme.danger : (on ? Colors.accent : (m.containsMouse ? Theme.tileHover : Theme.tile))
-    border.width: 1
-    border.color: (hot || on) ? "transparent" : Theme.edgeSoft
+    width: 32
+    height: 32
+    radius: 16
+    color: hot ? Theme.danger : (on ? Colors.accent : (m.containsMouse ? Theme.tileHover : "transparent"))
+    scale: m.containsMouse ? 1.12 : 1
     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
-    Column {
+    Text {
       anchors.centerIn: parent
-      spacing: 3
-      Text {
-        anchors.horizontalCenter: parent.horizontalCenter
-        text: b.icon
-        color: b.hot ? "#1a0a0c" : (b.on ? Theme.onAccent : Colors.text)
-        font.family: Theme.font
-        font.pixelSize: 20
-      }
-      Text {
-        anchors.horizontalCenter: parent.horizontalCenter
-        text: b.label
-        color: b.hot ? "#1a0a0c" : (b.on ? Theme.onAccent : Colors.subtext)
-        font.family: Theme.font
-        font.pixelSize: 10
-      }
+      text: b.icon
+      color: b.hot ? "#1a0a0c" : (b.on ? Theme.onAccent : Colors.text)
+      font.family: Theme.font
+      font.pixelSize: 17
     }
 
-    // count badge (updates)
+    // update count badge
     Rectangle {
       visible: b.badge > 0
       anchors.top: parent.top
       anchors.right: parent.right
-      anchors.margins: 5
-      height: 16
-      width: Math.max(16, badgeText.implicitWidth + 8)
-      radius: 8
+      anchors.topMargin: -3
+      anchors.rightMargin: -3
+      height: 14
+      width: Math.max(14, badgeText.implicitWidth + 6)
+      radius: 7
       color: Colors.accent
       Text {
         id: badgeText
@@ -74,7 +65,33 @@ Item {
         text: b.badge > 99 ? "99+" : b.badge
         color: Theme.onAccent
         font.family: Theme.font
-        font.pixelSize: 9
+        font.pixelSize: 8
+        font.bold: true
+      }
+    }
+
+    // caption bubble above the icon, kept inside the drawer's edges
+    Rectangle {
+      id: tip
+      visible: m.containsMouse || b.pinned
+      z: 50
+      y: -height - 6
+      x: {
+        const hovered = m.containsMouse
+        const gx = b.mapToItem(root, 0, 0).x
+        return Math.max(2 - gx, Math.min(root.width - width - 2 - gx, (b.width - width) / 2))
+      }
+      height: 20
+      width: tipText.implicitWidth + 16
+      radius: 10
+      color: b.hot ? Theme.danger : Colors.accent
+      Text {
+        id: tipText
+        anchors.centerIn: parent
+        text: b.label
+        color: b.hot ? "#1a0a0c" : Theme.onAccent
+        font.family: Theme.font
+        font.pixelSize: 10
         font.bold: true
       }
     }
@@ -93,36 +110,86 @@ Item {
     width: root.width
     spacing: 8
 
-    // row 1: capture + notes + wallpapers
-    Row {
-      spacing: 8
-      Btn {
-        icon: "󰹑"
-        label: "Shot"
-        on: root.open === "shot"
-        onClicked: root.open = (root.open === "shot" ? "" : "shot")
-      }
-      Btn {
-        icon: "󰑊"
-        label: Capture.recording ? Capture.elapsedText : "Record"
-        hot: Capture.recording
-        onClicked: { root.closeDrawer(); Capture.toggleRecord() }
-      }
-      Btn {
-        icon: "󰎚"
-        label: "Notes"
-        on: root.open === "notes"
-        onClicked: root.open = (root.open === "notes" ? "" : "notes")
-      }
-      Btn {
-        icon: "󰋩"
-        label: "Walls"
-        on: root.open === "walls"
-        onClicked: root.open = (root.open === "walls" ? "" : "walls")
+    // one slim dock instead of rows of square buttons: launch | capture | tools
+    Rectangle {
+      id: dock
+      width: parent.width
+      height: 48
+      radius: 24
+      color: Theme.tile
+      border.width: 1
+      border.color: Theme.edgeSoft
+
+      Row {
+        anchors.centerIn: parent
+        spacing: Math.max(3, (dock.width - 24 - 9 * 32 - 2) / 10)
+
+        // launch
+        Btn {
+          icon: "󰀻"
+          label: "Apps"
+          on: root.open === "apps"
+          onClicked: root.open = (root.open === "apps" ? "" : "apps")
+        }
+        Btn {
+          icon: "󰋩"
+          label: "Wallpapers"
+          on: root.open === "walls"
+          onClicked: root.open = (root.open === "walls" ? "" : "walls")
+        }
+
+        Item { width: 1; height: 32; Rectangle { anchors.centerIn: parent; width: 1; height: 20; color: Theme.edgeSoft } }
+
+        // capture
+        Btn {
+          icon: "󰹑"
+          label: "Screenshot"
+          on: root.open === "shot"
+          onClicked: root.open = (root.open === "shot" ? "" : "shot")
+        }
+        Btn {
+          icon: "󰑊"
+          label: Capture.recording ? Capture.elapsedText : "Record"
+          hot: Capture.recording
+          pinned: Capture.recording
+          onClicked: { root.closeDrawer(); Capture.toggleRecord() }
+        }
+        Btn {
+          icon: "󰎚"
+          label: "Notes"
+          on: root.open === "notes"
+          onClicked: root.open = (root.open === "notes" ? "" : "notes")
+        }
+        Btn {
+          icon: "󰅌"
+          label: "Clipboard"
+          on: root.open === "clip"
+          onClicked: root.open = (root.open === "clip" ? "" : "clip")
+        }
+
+        Item { width: 1; height: 32; Rectangle { anchors.centerIn: parent; width: 1; height: 20; color: Theme.edgeSoft } }
+
+        // tools
+        Btn {
+          icon: "󰉋"
+          label: "Files"
+          onClicked: { root.closeDrawer(); Quickshell.execDetached(["thunar"]) }
+        }
+        Btn {
+          icon: "󰆍"
+          label: "Terminal"
+          onClicked: { root.closeDrawer(); Quickshell.execDetached(["kitty"]) }
+        }
+        Btn {
+          icon: "󰚰"
+          label: Updates.checking ? "Checking…" : (Updates.total > 0 ? "Update" : "Up to date")
+          badge: Updates.total
+          onClicked: { if (Updates.total > 0) { root.closeDrawer(); Updates.upgrade() } else Updates.refresh() }
+        }
       }
     }
 
-    // sliding panel (shot options / note entry) between the two rows
+    // sliding panel under the dock (screenshot options, notes, wallpapers, apps, clipboard)
     Item {
       id: wrap
       width: col.width
@@ -147,37 +214,12 @@ Item {
           height: item ? item.implicitHeight : 0
           sourceComponent: root.shown === "notes" ? notesC
                        : root.shown === "walls" ? wallsC
-                       : root.shown === "apps" ? appsC : shotC
+                       : root.shown === "apps" ? appsC
+                       : root.shown === "clip" ? clipC : shotC
         }
       }
     }
 
-    // row 2: launch + maintenance
-    Row {
-      spacing: 8
-      Btn {
-        icon: "󰀻"
-        label: "Apps"
-        on: root.open === "apps"
-        onClicked: root.open = (root.open === "apps" ? "" : "apps")
-      }
-      Btn {
-        icon: "󰉋"
-        label: "Files"
-        onClicked: { root.closeDrawer(); Quickshell.execDetached(["thunar"]) }
-      }
-      Btn {
-        icon: "󰆍"
-        label: "Terminal"
-        onClicked: { root.closeDrawer(); Quickshell.execDetached(["kitty"]) }
-      }
-      Btn {
-        icon: "󰚰"
-        label: Updates.checking ? "Checking" : (Updates.total > 0 ? "Update" : "Up to date")
-        badge: Updates.total
-        onClicked: { if (Updates.total > 0) { root.closeDrawer(); Updates.upgrade() } else Updates.refresh() }
-      }
-    }
   }
 
   // ---------- window screenshot + notes (own scripts) ----------
@@ -195,7 +237,7 @@ Item {
     closeDrawer()
     open = ""
     Quickshell.execDetached(["sh", "-c",
-      `notify-send -t 1500 "Screenshot" "Taking it in ${sec}s"; sleep ${sec}; ` +
+      `notify-send -e -t 1500 "Screenshot" "Taking it in ${sec}s"; sleep ${sec}; ` +
       `d="$HOME/Pictures/Screenshots"; mkdir -p "$d"; f="$d/$(date +%Y-%m-%d_%H-%M-%S).png"; ` +
       `grim "$f"; wl-copy -t image/png < "$f"; notify-send -i "$f" "Screenshot" "Saved to Pictures/Screenshots and copied"`])
   }
@@ -679,6 +721,108 @@ Item {
             anchors.margins: -4
             cursorShape: Qt.PointingHandCursor
             onClicked: { root.open = ""; root.openPopup("launcher") }
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- clipboard history (cliphist) ----------
+  property var clips: []
+
+  Process {
+    id: clipRead
+    command: ["sh", "-c", "cliphist list | head -n 15"]
+    running: root.open === "clip"
+    stdout: StdioCollector {
+      onStreamFinished: root.clips = text.split("\n").filter(l => l !== "").map(l => {
+        const i = l.indexOf("\t")
+        const id = i > 0 ? l.substring(0, i) : l
+        const t = i > 0 ? l.substring(i + 1) : ""
+        const binary = t.startsWith("[[ binary data")
+        return { id: id, binary: binary, text: binary ? "Image / binary data" : t.replace(/\s+/g, " ").trim() }
+      })
+    }
+  }
+
+  function copyClip(id) {
+    Quickshell.execDetached(["sh", "-c", 'cliphist decode "$1" | wl-copy', "sh", id])
+    open = ""
+  }
+
+  Component {
+    id: clipC
+    Column {
+      spacing: 8
+
+      Text {
+        visible: root.clips.length === 0
+        text: "Nothing copied yet (is cliphist running?)"
+        color: Colors.subtext
+        font.family: Theme.font
+        font.pixelSize: 12
+      }
+
+      ListView {
+        id: clv
+        visible: root.clips.length > 0
+        width: parent.width
+        height: Math.min(contentHeight, 204)
+        clip: true
+        spacing: 2
+        model: root.clips
+        boundsBehavior: Flickable.StopAtBounds
+
+        delegate: Rectangle {
+          id: c
+          required property var modelData
+          width: clv.width
+          height: 30
+          radius: 8
+          color: cm.containsMouse ? Theme.tileHover : "transparent"
+          Text {
+            x: 10
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 20
+            text: c.modelData.text
+            color: c.modelData.binary ? Colors.subtext : Colors.text
+            font.family: Theme.font
+            font.pixelSize: 12
+            font.italic: c.modelData.binary
+            elide: Text.ElideRight
+          }
+          MouseArea {
+            id: cm
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.copyClip(c.modelData.id)
+          }
+        }
+      }
+
+      Item {
+        width: parent.width
+        height: 18
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Click an entry to copy it again"
+          color: Colors.subtext
+          font.family: Theme.font
+          font.pixelSize: 10
+        }
+        Text {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Clear"
+          color: Colors.accent
+          font.family: Theme.font
+          font.pixelSize: 11
+          MouseArea {
+            anchors.fill: parent
+            anchors.margins: -4
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { Quickshell.execDetached(["cliphist", "wipe"]); root.clips = [] }
           }
         }
       }

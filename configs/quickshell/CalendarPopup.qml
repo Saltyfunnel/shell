@@ -1,4 +1,4 @@
-// CalendarPopup.qml — month calendar that slides down under the clock.
+// CalendarPopup.qml — weather and a month calendar that slide down under the clock.
 // State lives in Bar.qml (bar.calOpen). Scroll or use the arrows to change month;
 // click the month title to jump back to today.
 import Quickshell
@@ -78,6 +78,13 @@ PanelWindow {
       x: 12; y: 12
       width: parent.width - 24
       spacing: 6
+
+      // weather (tap it for the next few hours)
+      WeatherCard {
+        width: parent.width
+        embedded: true
+      }
+      Rectangle { width: parent.width; height: 1; color: Theme.edgeSoft }
 
       // header: < Month Year >
       Item {

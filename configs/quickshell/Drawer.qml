@@ -8,6 +8,7 @@
 //   system rings + CPU history
 //   capture, wallpapers, apps, updates
 //   notifications
+//   power bar (lock, sleep, log out, restart, shut down) pinned to the bottom
 import Quickshell
 import Quickshell.Wayland
 import QtQuick
@@ -57,10 +58,19 @@ PanelWindow {
       border.color: Theme.edge
     }
 
+    // power controls pinned to the bottom
+    PowerBar {
+      id: powerBar
+      anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.pad }
+      onCloseDrawer: win.closeRequested()
+    }
+
     Flickable {
       id: flick
-      anchors.fill: parent
-      anchors.margins: Theme.pad
+      anchors {
+        top: parent.top; left: parent.left; right: parent.right; bottom: powerBar.top
+        topMargin: Theme.pad; leftMargin: Theme.pad; rightMargin: Theme.pad; bottomMargin: Theme.gap
+      }
       contentWidth: width
       contentHeight: col.height
       clip: true
@@ -84,12 +94,15 @@ PanelWindow {
         }
         MediaCard { width: col.width; active: win.open }
         ToggleRow { width: col.width }
-        SlidersCard { width: col.width }
-        StatsCard { width: col.width }
         ActionRow {
           width: col.width
           onCloseDrawer: win.closeRequested()
           onOpenPopup: name => win.openPopup(name)
+        }
+        SlidersCard { width: col.width }
+        StatsCard {
+          width: col.width
+          onCloseDrawer: win.closeRequested()
         }
         NotifCard { width: col.width }
       }

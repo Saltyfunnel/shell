@@ -23,6 +23,7 @@ Singleton {
   property real precipMm: 0
   property bool night: false
   property var forecast: []          // [{ label, maxC, minC, code }]
+  property var hourly: []            // next six 3-hourly readings: [{ label, tempC, code, rain, night }]
 
   readonly property string icon: iconFor(code, night)
 
@@ -88,6 +89,24 @@ Singleton {
             minC: Number(d.mintempC),
             code: Number(d.hourly[4].weatherCode)
           }))
+
+          // next few hours (3-hourly readings from today and tomorrow)
+          const hours = []
+          for (let di = 0; di < Math.min(2, j.weather.length); di++) {
+            for (const hr of j.weather[di].hourly) {
+              const h = Math.floor(Number(hr.time) / 100)
+              if (di * 1440 + h * 60 + 90 < mins) continue        // already past
+              const dm = h * 60
+              hours.push({
+                label: (h < 10 ? "0" : "") + h + ":00",
+                tempC: Number(hr.tempC),
+                code: Number(hr.weatherCode),
+                rain: Number(hr.chanceofrain),
+                night: (sr >= 0 && ss >= 0) ? (dm < sr || dm >= ss) : (h >= 20 || h < 7)
+              })
+            }
+          }
+          root.hourly = hours.slice(0, 6)
 
           root.loaded = true
           root.failed = false

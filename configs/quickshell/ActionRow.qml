@@ -1,0 +1,387 @@
+// ActionRow.qml — two rows of quick actions.
+//   row 1: screenshot (slide-down options), record, notes (slide-down entry), wallpapers
+//   row 2: apps, files, terminal, updates
+import Quickshell
+import QtQuick
+
+Item {
+  id: root
+
+  readonly property int rowH: 66
+  property string open: ""        // "", "shot" or "notes"
+  property string shown: ""       // kept while the panel slides away
+  onOpenChanged: if (open !== "") shown = open
+
+  height: col.height
+
+  signal closeDrawer()
+  signal openPopup(string name)
+
+  component Btn: Rectangle {
+    id: b
+    property string icon: ""
+    property string label: ""
+    property bool hot: false          // recording
+    property bool on: false           // its panel is open
+    property int badge: 0
+    signal clicked()
+
+    width: (root.width - 3 * 8) / 4
+    height: root.rowH
+    radius: Theme.radiusMd
+    color: hot ? Theme.danger : (on ? Colors.accent : (m.containsMouse ? Theme.tileHover : Theme.tile))
+    border.width: 1
+    border.color: (hot || on) ? "transparent" : Theme.edgeSoft
+    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+    Column {
+      anchors.centerIn: parent
+      spacing: 3
+      Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: b.icon
+        color: b.hot ? "#1a0a0c" : (b.on ? Theme.onAccent : Colors.text)
+        font.family: Theme.font
+        font.pixelSize: 20
+      }
+      Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: b.label
+        color: b.hot ? "#1a0a0c" : (b.on ? Theme.onAccent : Colors.subtext)
+        font.family: Theme.font
+        font.pixelSize: 10
+      }
+    }
+
+    // count badge (updates)
+    Rectangle {
+      visible: b.badge > 0
+      anchors.top: parent.top
+      anchors.right: parent.right
+      anchors.margins: 5
+      height: 16
+      width: Math.max(16, badgeText.implicitWidth + 8)
+      radius: 8
+      color: Colors.accent
+      Text {
+        id: badgeText
+        anchors.centerIn: parent
+        text: b.badge > 99 ? "99+" : b.badge
+        color: Theme.onAccent
+        font.family: Theme.font
+        font.pixelSize: 9
+        font.bold: true
+      }
+    }
+
+    MouseArea {
+      id: m
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: b.clicked()
+    }
+  }
+
+  Column {
+    id: col
+    width: root.width
+    spacing: 8
+
+    // row 1: capture + notes + wallpapers
+    Row {
+      spacing: 8
+      Btn {
+        icon: "󰹑"
+        label: "Shot"
+        on: root.open === "shot"
+        onClicked: root.open = (root.open === "shot" ? "" : "shot")
+      }
+      Btn {
+        icon: "󰑊"
+        label: Capture.recording ? Capture.elapsedText : "Record"
+        hot: Capture.recording
+        onClicked: { root.closeDrawer(); Capture.toggleRecord() }
+      }
+      Btn {
+        icon: "󰎚"
+        label: "Notes"
+        on: root.open === "notes"
+        onClicked: root.open = (root.open === "notes" ? "" : "notes")
+      }
+      Btn {
+        icon: "󰋩"
+        label: "Walls"
+        onClicked: root.openPopup("wallpaper")
+      }
+    }
+
+    // sliding panel (shot options / note entry) between the two rows
+    Item {
+      id: wrap
+      width: col.width
+      height: root.open !== "" ? card.height : 0
+      clip: true
+      visible: height > 0.5
+      Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+      Rectangle {
+        id: card
+        width: parent.width
+        height: ld.height + 24
+        radius: Theme.radiusMd
+        color: Theme.tile
+        border.width: 1
+        border.color: Theme.edgeSoft
+
+        Loader {
+          id: ld
+          x: 12; y: 12
+          width: parent.width - 24
+          height: item ? item.implicitHeight : 0
+          sourceComponent: root.shown === "notes" ? notesC : shotC
+        }
+      }
+    }
+
+    // row 2: launch + maintenance
+    Row {
+      spacing: 8
+      Btn {
+        icon: "󰀻"
+        label: "Apps"
+        onClicked: root.openPopup("launcher")
+      }
+      Btn {
+        icon: "󰉋"
+        label: "Files"
+        onClicked: { root.closeDrawer(); Quickshell.execDetached(["thunar"]) }
+      }
+      Btn {
+        icon: "󰆍"
+        label: "Terminal"
+        onClicked: { root.closeDrawer(); Quickshell.execDetached(["kitty"]) }
+      }
+      Btn {
+        icon: "󰚰"
+        label: Updates.checking ? "Checking" : (Updates.total > 0 ? "Update" : "Up to date")
+        badge: Updates.total
+        onClicked: { if (Updates.total > 0) { root.closeDrawer(); Updates.upgrade() } else Updates.refresh() }
+      }
+    }
+  }
+
+  // ---------- window screenshot + notes (own scripts) ----------
+  function shootWindow() {
+    closeDrawer()
+    open = ""
+    Quickshell.execDetached(["sh", "-c",
+      `sleep 0.7; d="$HOME/Pictures/Screenshots"; mkdir -p "$d"; f="$d/$(date +%Y-%m-%d_%H-%M-%S).png"; ` +
+      `ws=$(hyprctl -j activeworkspace | jq .id); ` +
+      `g=$(hyprctl -j clients | jq -r --argjson ws "$ws" '.[] | select(.workspace.id == $ws and .mapped) | (.at[0]|tostring) + "," + (.at[1]|tostring) + " " + (.size[0]|tostring) + "x" + (.size[1]|tostring)' | slurp -r) || exit 0; ` +
+      `grim -g "$g" "$f"; wl-copy -t image/png < "$f"; notify-send -i "$f" "Screenshot" "Saved to Pictures/Screenshots and copied"`])
+  }
+
+  function shootTimer(sec) {
+    closeDrawer()
+    open = ""
+    Quickshell.execDetached(["sh", "-c",
+      `notify-send -t 1500 "Screenshot" "Taking it in ${sec}s"; sleep ${sec}; ` +
+      `d="$HOME/Pictures/Screenshots"; mkdir -p "$d"; f="$d/$(date +%Y-%m-%d_%H-%M-%S).png"; ` +
+      `grim "$f"; wl-copy -t image/png < "$f"; notify-send -i "$f" "Screenshot" "Saved to Pictures/Screenshots and copied"`])
+  }
+
+  function addNote(text) {
+    const t = text.trim()
+    if (t === "") return
+    Quickshell.execDetached(["sh", "-c",
+      `printf '[%s] %s\\n' "$(date '+%F %H:%M')" "$1" >> "$HOME/notes.txt"`, "sh", t])
+    open = ""
+  }
+
+  Component {
+    id: shotC
+    Column {
+      spacing: 2
+
+      Repeater {
+        model: [
+          { icon: "󰹑", label: "Region", mode: "area" },
+          { icon: "󰖲", label: "Window", mode: "window" },
+          { icon: "󰍹", label: "Screen", mode: "screen" }
+        ]
+        Rectangle {
+          id: o
+          required property var modelData
+          width: parent.width
+          height: 34
+          radius: 8
+          color: om.containsMouse ? Theme.tileHover : "transparent"
+          Text {
+            x: 10
+            width: 20
+            anchors.verticalCenter: parent.verticalCenter
+            text: o.modelData.icon
+            color: Colors.accent
+            font.family: Theme.font
+            font.pixelSize: 16
+          }
+          Text {
+            x: 40
+            anchors.verticalCenter: parent.verticalCenter
+            text: o.modelData.label
+            color: Colors.text
+            font.family: Theme.font
+            font.pixelSize: 13
+          }
+          MouseArea {
+            id: om
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              if (o.modelData.mode === "window") { root.shootWindow(); return }
+              root.closeDrawer()
+              root.open = ""
+              Capture.shot(o.modelData.mode)
+            }
+          }
+        }
+      }
+
+      // timer: full-screen shot after a delay
+      Item {
+        width: parent.width
+        height: 34
+        Text {
+          x: 10
+          width: 20
+          anchors.verticalCenter: parent.verticalCenter
+          text: "󰔛"
+          color: Colors.accent
+          font.family: Theme.font
+          font.pixelSize: 16
+        }
+        Text {
+          x: 40
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Timer"
+          color: Colors.text
+          font.family: Theme.font
+          font.pixelSize: 13
+        }
+        Row {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 6
+          Repeater {
+            model: [3, 5, 10]
+            Rectangle {
+              id: chip
+              required property int modelData
+              width: 38
+              height: 24
+              radius: 12
+              color: cm.containsMouse ? Colors.accent : "transparent"
+              border.width: 1
+              border.color: cm.containsMouse ? "transparent" : Theme.edgeSoft
+              Text {
+                anchors.centerIn: parent
+                text: chip.modelData + "s"
+                color: cm.containsMouse ? Theme.onAccent : Colors.text
+                font.family: Theme.font
+                font.pixelSize: 11
+              }
+              MouseArea {
+                id: cm
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.shootTimer(chip.modelData)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  Component {
+    id: notesC
+    Column {
+      spacing: 8
+
+      Connections {
+        target: root
+        function onOpenChanged() { if (root.open === "notes") ed.forceActiveFocus() }
+      }
+
+      Rectangle {
+        width: parent.width
+        height: 96
+        radius: 8
+        color: Theme.glass
+        border.width: 1
+        border.color: ed.activeFocus ? Colors.accent : Theme.edgeSoft
+
+        TextEdit {
+          id: ed
+          anchors.fill: parent
+          anchors.margins: 8
+          wrapMode: TextEdit.Wrap
+          color: Colors.text
+          selectionColor: Colors.accent
+          font.family: Theme.font
+          font.pixelSize: 13
+          clip: true
+          Component.onCompleted: forceActiveFocus()
+          Keys.onEscapePressed: root.open = ""
+          Keys.onPressed: (e) => {
+            if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && (e.modifiers & Qt.ControlModifier)) {
+              root.addNote(ed.text)
+              ed.text = ""
+              e.accepted = true
+            }
+          }
+          Text {
+            visible: ed.text === ""
+            text: "Write a note…"
+            color: Colors.subtext
+            font: ed.font
+          }
+        }
+      }
+
+      Item {
+        width: parent.width
+        height: 26
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Ctrl+Enter to add · saved to ~/notes.txt"
+          color: Colors.subtext
+          font.family: Theme.font
+          font.pixelSize: 10
+        }
+        Rectangle {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          width: 56; height: 24; radius: 12
+          color: Colors.accent
+          Text {
+            anchors.centerIn: parent
+            text: "Add"
+            color: Theme.onAccent
+            font.family: Theme.font
+            font.pixelSize: 12
+            font.bold: true
+          }
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { root.addNote(ed.text); ed.text = "" }
+          }
+        }
+      }
+    }
+  }
+}

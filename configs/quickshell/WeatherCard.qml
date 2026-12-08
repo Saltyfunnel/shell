@@ -7,6 +7,18 @@ Rectangle {
 
   property bool exp: false
   property bool embedded: false      // inside the calendar popup: no background, no padding
+  property bool editing: false       // location field open
+
+  function startEdit() {
+    townInput.text = Config.weatherTown
+    root.editing = true
+    townInput.forceActiveFocus()
+    townInput.selectAll()
+  }
+  function saveEdit() {
+    Config.setWeatherTown(townInput.text)
+    root.editing = false
+  }
 
   height: body.height + (embedded ? 0 : 28)
   radius: Theme.radiusMd
@@ -29,15 +41,65 @@ Rectangle {
       font.pixelSize: 12
     }
 
-    // resolved location (what wttr.in actually matched)
-    Text {
-      visible: Weather.loaded && Weather.location !== ""
+    // location: click to change the town (blank = auto-detect from IP)
+    Item {
+      visible: Weather.loaded || Weather.failed || root.editing
       width: parent.width
-      text: "\udb80\udf4e " + Weather.location
-      color: Colors.subtext
-      font.family: Theme.font
-      font.pixelSize: 10
-      elide: Text.ElideRight
+      height: root.editing ? 24 : 14
+
+      Text {
+        visible: !root.editing
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width
+        text: "\udb80\udf4e " + (Weather.location !== "" ? Weather.location : "Set location") + "  \udb80\udfeb"
+        color: locMouse.containsMouse ? Colors.accent : Colors.subtext
+        font.family: Theme.font
+        font.pixelSize: 10
+        elide: Text.ElideRight
+
+        MouseArea {
+          id: locMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.startEdit()
+        }
+      }
+
+      Rectangle {
+        visible: root.editing
+        anchors.fill: parent
+        radius: 6
+        color: "transparent"
+        border.width: 1
+        border.color: Colors.accent
+
+        TextInput {
+          id: townInput
+          anchors.fill: parent
+          anchors.leftMargin: 8
+          anchors.rightMargin: 8
+          verticalAlignment: TextInput.AlignVCenter
+          color: Colors.text
+          font.family: Theme.font
+          font.pixelSize: 11
+          clip: true
+          selectByMouse: true
+          Keys.onReturnPressed: root.saveEdit()
+          Keys.onEnterPressed: root.saveEdit()
+          Keys.onEscapePressed: event => { root.editing = false; event.accepted = true }
+          onActiveFocusChanged: if (!activeFocus) root.editing = false
+        }
+        Text {
+          visible: townInput.text === ""
+          anchors.verticalCenter: parent.verticalCenter
+          x: 8
+          text: "Town, e.g. Elgin,Scotland  (blank = auto)"
+          color: Colors.subtext
+          font.family: Theme.font
+          font.pixelSize: 10
+        }
+      }
     }
 
     // now

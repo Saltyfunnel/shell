@@ -1,4 +1,5 @@
-// Weather.qml — current weather and a 3-day forecast from wttr.in, for the town in Config.qml.
+// Weather.qml — current weather and a 3-day forecast from wttr.in, for the town in Config.qml
+// (set from the weather card; empty = wttr.in guesses from your IP).
 // Refreshes every 30 minutes (and retries every 2 minutes if the network was down).
 pragma Singleton
 import Quickshell
@@ -10,6 +11,7 @@ Singleton {
 
   property bool loaded: false
   property bool failed: false
+  property bool pending: false       // town changed while a fetch was running
 
   property int tempC: 0
   property int feelsC: 0
@@ -56,6 +58,13 @@ Singleton {
     id: fetch
     command: ["curl", "-sf", "--max-time", "10",
               "https://wttr.in/" + encodeURIComponent(Config.weatherTown) + "?format=j1"]
+
+    onExited: {
+      if (root.pending) {
+        root.pending = false
+        fetch.running = true
+      }
+    }
 
     stdout: StdioCollector {
       onStreamFinished: {
@@ -129,8 +138,18 @@ Singleton {
     }
   }
 
+  // refetch as soon as the town is changed
+  Connections {
+    target: Config
+    function onWeatherTownChanged() {
+      if (!Config.ready) return
+      if (fetch.running) root.pending = true
+      else fetch.running = true
+    }
+  }
+
   Timer {
-    running: true
+    running: Config.ready            // wait until the saved town has been read
     interval: 1800000
     repeat: true
     triggeredOnStart: true

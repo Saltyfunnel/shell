@@ -1,5 +1,5 @@
-// ActionRow.qml — one slim dock of round icon buttons (captions on hover).
-//   launch: apps, wallpapers | capture: screenshot, record, notes, clipboard | tools: files, terminal, updates
+// ActionRow.qml — one dock of round icon buttons (captions on hover).
+//   top row: apps, wallpapers, files, terminal, updates | bottom row: screenshot, record, notes, clipboard
 //   screenshot, notes, wallpapers, clipboard and apps slide a panel down under the dock.
 import Quickshell
 import Quickshell.Io
@@ -32,9 +32,9 @@ Item {
     property int badge: 0
     signal clicked()
 
-    width: 32
-    height: 32
-    radius: 16
+    width: 44
+    height: 44
+    radius: 22
     color: hot ? Theme.danger : (on ? Colors.accent : (m.containsMouse ? Theme.tileHover : "transparent"))
     scale: m.containsMouse ? 1.12 : 1
     Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -45,7 +45,7 @@ Item {
       text: b.icon
       color: b.hot ? "#1a0a0c" : (b.on ? Theme.onAccent : Colors.text)
       font.family: Theme.font
-      font.pixelSize: 17
+      font.pixelSize: 21
     }
 
     // update count badge
@@ -111,80 +111,83 @@ Item {
     spacing: 8
 
     // one slim dock instead of rows of square buttons: launch | capture | tools
+    // two rows of round icons: open things on top, capture below (captions on hover)
     Rectangle {
       id: dock
+      readonly property real gap: Math.max(6, (width - 28 - 5 * 44) / 4)
       width: parent.width
-      height: 48
-      radius: 24
+      height: 2 * 44 + 8 + 24
+      radius: 26
       color: Theme.tile
       border.width: 1
       border.color: Theme.edgeSoft
 
-      Row {
+      Column {
         anchors.centerIn: parent
-        spacing: Math.max(3, (dock.width - 24 - 9 * 32 - 2) / 10)
+        spacing: 8
 
-        // launch
-        Btn {
-          icon: "󰀻"
-          label: "Apps"
-          on: root.open === "apps"
-          onClicked: root.open = (root.open === "apps" ? "" : "apps")
-        }
-        Btn {
-          icon: "󰋩"
-          label: "Wallpapers"
-          on: root.open === "walls"
-          onClicked: root.open = (root.open === "walls" ? "" : "walls")
-        }
-
-        Item { width: 1; height: 32; Rectangle { anchors.centerIn: parent; width: 1; height: 20; color: Theme.edgeSoft } }
-
-        // capture
-        Btn {
-          icon: "󰹑"
-          label: "Screenshot"
-          on: root.open === "shot"
-          onClicked: root.open = (root.open === "shot" ? "" : "shot")
-        }
-        Btn {
-          icon: "󰑊"
-          label: Capture.recording ? Capture.elapsedText : "Record"
-          hot: Capture.recording
-          pinned: Capture.recording
-          onClicked: { root.closeDrawer(); Capture.toggleRecord() }
-        }
-        Btn {
-          icon: "󰎚"
-          label: "Notes"
-          on: root.open === "notes"
-          onClicked: root.open = (root.open === "notes" ? "" : "notes")
-        }
-        Btn {
-          icon: "󰅌"
-          label: "Clipboard"
-          on: root.open === "clip"
-          onClicked: root.open = (root.open === "clip" ? "" : "clip")
+        // open: apps, wallpapers, files, terminal, updates
+        Row {
+          spacing: dock.gap
+          Btn {
+            icon: "󰀻"
+            label: "Apps"
+            on: root.open === "apps"
+            onClicked: root.open = (root.open === "apps" ? "" : "apps")
+          }
+          Btn {
+            icon: "󰋩"
+            label: "Wallpapers"
+            on: root.open === "walls"
+            onClicked: root.open = (root.open === "walls" ? "" : "walls")
+          }
+          Btn {
+            icon: "󰉋"
+            label: "Files"
+            onClicked: { root.closeDrawer(); Quickshell.execDetached(["thunar"]) }
+          }
+          Btn {
+            icon: "󰆍"
+            label: "Terminal"
+            onClicked: { root.closeDrawer(); Quickshell.execDetached(["kitty"]) }
+          }
+          Btn {
+            icon: "󰚰"
+            label: Updates.checking ? "Checking…" : (Updates.total > 0 ? "Update" : "Up to date")
+            badge: Updates.total
+            onClicked: { if (Updates.total > 0) { root.closeDrawer(); Updates.upgrade() } else Updates.refresh() }
+          }
         }
 
-        Item { width: 1; height: 32; Rectangle { anchors.centerIn: parent; width: 1; height: 20; color: Theme.edgeSoft } }
-
-        // tools
-        Btn {
-          icon: "󰉋"
-          label: "Files"
-          onClicked: { root.closeDrawer(); Quickshell.execDetached(["thunar"]) }
-        }
-        Btn {
-          icon: "󰆍"
-          label: "Terminal"
-          onClicked: { root.closeDrawer(); Quickshell.execDetached(["kitty"]) }
-        }
-        Btn {
-          icon: "󰚰"
-          label: Updates.checking ? "Checking…" : (Updates.total > 0 ? "Update" : "Up to date")
-          badge: Updates.total
-          onClicked: { if (Updates.total > 0) { root.closeDrawer(); Updates.upgrade() } else Updates.refresh() }
+        // capture: screenshot, record, notes, clipboard
+        Row {
+          anchors.horizontalCenter: parent.horizontalCenter
+          spacing: dock.gap
+          Btn {
+            icon: "󰹑"
+            label: "Screenshot"
+            on: root.open === "shot"
+            onClicked: root.open = (root.open === "shot" ? "" : "shot")
+          }
+          Btn {
+            icon: "󰑊"
+            label: Capture.recording ? Capture.elapsedText : "Record"
+            hot: Capture.recording
+            pinned: Capture.recording
+            onClicked: { root.closeDrawer(); Capture.toggleRecord() }
+          }
+          Btn {
+            icon: "󰎚"
+            label: "Notes"
+            on: root.open === "notes"
+            onClicked: root.open = (root.open === "notes" ? "" : "notes")
+          }
+          Btn {
+            icon: "󰅌"
+            label: "Clipboard"
+            on: root.open === "clip"
+            onClicked: root.open = (root.open === "clip" ? "" : "clip")
+          }
         }
       }
     }
@@ -201,17 +204,30 @@ Item {
       Rectangle {
         id: card
         width: parent.width
-        height: ld.height + 24
+        height: ld.height + 46
         radius: Theme.radiusMd
         color: Theme.tile
         border.width: 1
         border.color: Theme.edgeSoft
 
+        Text {
+          x: 14; y: 11
+          text: ({ shot: "SCREENSHOT", notes: "NOTES", walls: "WALLPAPERS", apps: "APPS", clip: "CLIPBOARD" })[root.shown] ?? ""
+          color: Colors.accent
+          font.family: Theme.font
+          font.pixelSize: 9
+          font.bold: true
+          font.letterSpacing: 1.4
+        }
+        Rectangle { x: 12; y: 28; width: parent.width - 24; height: 1; color: Theme.edgeSoft }
+
         Loader {
           id: ld
-          x: 12; y: 12
+          x: 12; y: 36
           width: parent.width - 24
           height: item ? item.implicitHeight : 0
+          opacity: root.open !== "" ? 1 : 0
+          Behavior on opacity { NumberAnimation { duration: 180 } }
           sourceComponent: root.shown === "notes" ? notesC
                        : root.shown === "walls" ? wallsC
                        : root.shown === "apps" ? appsC
@@ -253,48 +269,57 @@ Item {
   Component {
     id: shotC
     Column {
-      spacing: 2
+      spacing: 10
 
-      Repeater {
-        model: [
-          { icon: "󰹑", label: "Region", mode: "area" },
-          { icon: "󰖲", label: "Window", mode: "window" },
-          { icon: "󰍹", label: "Screen", mode: "screen" }
-        ]
-        Rectangle {
-          id: o
-          required property var modelData
-          width: parent.width
-          height: 34
-          radius: 8
-          color: om.containsMouse ? Theme.tileHover : "transparent"
-          Text {
-            x: 10
-            width: 20
-            anchors.verticalCenter: parent.verticalCenter
-            text: o.modelData.icon
-            color: Colors.accent
-            font.family: Theme.font
-            font.pixelSize: 16
-          }
-          Text {
-            x: 40
-            anchors.verticalCenter: parent.verticalCenter
-            text: o.modelData.label
-            color: Colors.text
-            font.family: Theme.font
-            font.pixelSize: 13
-          }
-          MouseArea {
-            id: om
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-              if (o.modelData.mode === "window") { root.shootWindow(); return }
-              root.closeDrawer()
-              root.open = ""
-              Capture.shot(o.modelData.mode)
+      Row {
+        width: parent.width
+        spacing: 8
+        Repeater {
+          model: [
+            { icon: "󰹑", label: "Region", mode: "area" },
+            { icon: "󰖲", label: "Window", mode: "window" },
+            { icon: "󰍹", label: "Screen", mode: "screen" }
+          ]
+          Rectangle {
+            id: o
+            required property var modelData
+            width: (parent.width - 16) / 3
+            height: 70
+            radius: 14
+            color: om.containsMouse ? Colors.accent : Colors.card
+            scale: om.containsMouse ? 1.04 : 1
+            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            Column {
+              anchors.centerIn: parent
+              spacing: 6
+              Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: o.modelData.icon
+                color: om.containsMouse ? Theme.onAccent : Colors.accent
+                font.family: Theme.font
+                font.pixelSize: 22
+              }
+              Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: o.modelData.label
+                color: om.containsMouse ? Theme.onAccent : Colors.text
+                font.family: Theme.font
+                font.pixelSize: 11
+                font.bold: true
+              }
+            }
+            MouseArea {
+              id: om
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                if (o.modelData.mode === "window") { root.shootWindow(); return }
+                root.closeDrawer()
+                root.open = ""
+                Capture.shot(o.modelData.mode)
+              }
             }
           }
         }
@@ -303,23 +328,24 @@ Item {
       // timer: full-screen shot after a delay
       Item {
         width: parent.width
-        height: 34
-        Text {
-          x: 10
-          width: 20
+        height: 30
+        Row {
           anchors.verticalCenter: parent.verticalCenter
-          text: "󰔛"
-          color: Colors.accent
-          font.family: Theme.font
-          font.pixelSize: 16
-        }
-        Text {
-          x: 40
-          anchors.verticalCenter: parent.verticalCenter
-          text: "Timer"
-          color: Colors.text
-          font.family: Theme.font
-          font.pixelSize: 13
+          spacing: 8
+          Text {
+            text: "󰔛"
+            color: Colors.accent
+            font.family: Theme.font
+            font.pixelSize: 16
+            anchors.verticalCenter: parent.verticalCenter
+          }
+          Text {
+            text: "Timer"
+            color: Colors.text
+            font.family: Theme.font
+            font.pixelSize: 12
+            anchors.verticalCenter: parent.verticalCenter
+          }
         }
         Row {
           anchors.right: parent.right
@@ -330,9 +356,9 @@ Item {
             Rectangle {
               id: chip
               required property int modelData
-              width: 38
-              height: 24
-              radius: 12
+              width: 42
+              height: 26
+              radius: 13
               color: cm.containsMouse ? Colors.accent : "transparent"
               border.width: 1
               border.color: cm.containsMouse ? "transparent" : Theme.edgeSoft
@@ -627,10 +653,14 @@ Item {
           font.pixelSize: 13
           clip: true
           Component.onCompleted: forceActiveFocus()
-          onTextChanged: root.appQuery = text.trim().toLowerCase()
+          onTextChanged: { root.appQuery = text.trim().toLowerCase(); lv.currentIndex = 0 }
           Keys.onEscapePressed: root.open = ""
-          Keys.onReturnPressed: if (root.appList.length > 0) root.runApp(root.appList[0])
-          Keys.onEnterPressed: if (root.appList.length > 0) root.runApp(root.appList[0])
+          Keys.onDownPressed: lv.moveCurrentIndexDown()
+          Keys.onUpPressed: lv.moveCurrentIndexUp()
+          Keys.onTabPressed: lv.moveCurrentIndexRight()
+          Keys.onBacktabPressed: lv.moveCurrentIndexLeft()
+          Keys.onReturnPressed: if (root.appList.length > 0) root.runApp(root.appList[Math.max(0, lv.currentIndex)])
+          Keys.onEnterPressed: if (root.appList.length > 0) root.runApp(root.appList[Math.max(0, lv.currentIndex)])
           Text {
             visible: search.text === ""
             text: "Search apps…"
@@ -646,7 +676,9 @@ Item {
         width: parent.width
         height: 252                      // three rows; scroll for the rest
         cellWidth: Math.floor(width / 4)
-        cellHeight: 84
+        cellHeight: 88
+        currentIndex: 0
+        keyNavigationEnabled: false
         clip: true
         model: root.appList
         boundsBehavior: Flickable.StopAtBounds
@@ -655,33 +687,46 @@ Item {
         delegate: Item {
           id: a
           required property var modelData
+          required property int index
+          readonly property bool cur: GridView.isCurrentItem
           width: lv.cellWidth
           height: lv.cellHeight
 
           Rectangle {
             anchors.fill: parent
             anchors.margins: 2
-            radius: 12
-            color: am.containsMouse ? Theme.tileHover : "transparent"
+            radius: 14
+            color: a.cur ? Theme.tileHover : "transparent"
+            border.width: a.cur ? 1 : 0
+            border.color: Colors.accent
 
             Column {
               anchors.centerIn: parent
               width: parent.width - 6
               spacing: 6
-              Image {
+
+              // icon sits on its own rounded tile
+              Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 36; height: 36
-                sourceSize.width: 72
-                sourceSize.height: 72
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true
-                source: Quickshell.iconPath(a.modelData.icon, "application-x-executable")
+                width: 46; height: 46; radius: 13
+                color: Colors.card
+                scale: a.cur ? 1.08 : 1
+                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                Image {
+                  anchors.centerIn: parent
+                  width: 30; height: 30
+                  sourceSize.width: 60
+                  sourceSize.height: 60
+                  fillMode: Image.PreserveAspectFit
+                  asynchronous: true
+                  source: Quickshell.iconPath(a.modelData.icon, "application-x-executable")
+                }
               }
               Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: a.modelData.name
-                color: Colors.text
+                color: a.cur ? Colors.accent : Colors.text
                 font.family: Theme.font
                 font.pixelSize: 10
                 elide: Text.ElideRight
@@ -692,6 +737,7 @@ Item {
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
+              onEntered: lv.currentIndex = a.index
               onClicked: root.runApp(a.modelData)
             }
           }
@@ -712,7 +758,7 @@ Item {
         height: 18
         Text {
           anchors.verticalCenter: parent.verticalCenter
-          text: "Enter launches the first result"
+          text: "↑↓ Tab to move · Enter launches"
           color: Colors.subtext
           font.family: Theme.font
           font.pixelSize: 10
